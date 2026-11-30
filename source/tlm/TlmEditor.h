@@ -1,9 +1,12 @@
 /*
   TLM Signature Keys — editor.
   Original UI code for this project, built to the design Sam approved on
-  2026-11-29 (reference: UI-APPROVED-V5 + FX-PAGE-APPROVED in the goal files):
-  light silver/cream, gold script identity, dominant live keyboard, blue
-  embedded light guide, top-bar chord indicator, separate FX page.
+  2026-11-29 (references: UI-APPROVED-V5 + FX-PAGE-APPROVED in the goal
+  files). V0.2: image-based build (the method Sam asked for on 2026-11-30 —
+  "write the code to match this UI 100%"): the approved renders themselves
+  are the editor's background plates, and every live control — knobs,
+  toggles, light guide, keyboards, preset/chord readouts — is a real
+  component laid over its baked counterpart at measured positions.
 */
 
 #pragma once
@@ -39,11 +42,16 @@ private:
 };
 
 //==============================================================================
-// Small velocity-curve display (visual, Layer A panel).
-class TlmVelocityCurve : public juce::Component
+// Small round LED indicator (Home bottom strip: FX on/off state).
+class TlmLed : public juce::Component
 {
 public:
+    explicit TlmLed (juce::Colour c) : onColour (c) {}
+    void setState (bool on) { if (on != state) { state = on; repaint(); } }
     void paint (juce::Graphics&) override;
+private:
+    juce::Colour onColour;
+    bool state = false;
 };
 
 //==============================================================================
@@ -62,44 +70,46 @@ private:
     void showPresetMenu();
     void loadSysexCartridge();
     void showAbout();
+    void syncFxSliders();
 
-    juce::Slider& makeKnob (juce::Slider& slider, juce::Label& label, const juce::String& text,
-                            double min, double max, double value);
-    void layoutKnob (juce::Slider& slider, juce::Label& label, juce::Rectangle<int> cell);
+    juce::Rectangle<int> fr (float x, float y, float w, float h) const;
+    void placeKnob (juce::Slider& slider, float cx, float cy, float dFrac);
+    void placeLed (TlmLed& led, float cx, float cy);
+    juce::Slider& makeKnob (juce::Slider& slider, double min, double max, double value);
+    void makeHit (juce::TextButton& button);
 
     DexedAudioProcessor& proc;
     TlmLookAndFeel lnf;
+    juce::Image homeImg, fxImg;
 
-    // top bar
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" };
-    juce::TextButton presetBtn;
-    juce::Label chordCaption, chordName, chordNotes;
-    juce::TextButton homeTab { "HOME" }, fxTab { "FX" }, settingsBtn { "SETTINGS" };
+    // shared top bar — transparent hit areas over the baked tray + live labels
+    juce::TextButton hitPrev, hitNext, hitPreset, hitSettings, hitHome, hitFx;
+    juce::Label presetLabel, chordCaption, chordName, chordNotes;
 
-    // home — Layer A
+    // home — Layer A (FM keys)
     juce::Slider brightKnob, toneKnob, attackKnob, releaseKnob;
-    juce::Label brightLbl, toneLbl, attackLbl, releaseLbl;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> toneAttach;
-    TlmVelocityCurve velocityCurve;
 
-    // home — Layer B
-    juce::Slider blendKnob, warmthKnob, cutoffKnob, resoKnob;
-    juce::Label blendLbl, warmthLbl, cutoffLbl, resoLbl;
+    // home — Layer B (analog pad): 3 knobs + on/off toggle, as in the approved UI
+    juce::Slider blendKnob, warmthKnob, cutoffKnob;
     juce::ToggleButton layerToggle;
 
-    juce::TextButton fxEntryBtn;
-
-    // centre
+    // home — centre
     TlmLightGuide lightGuide;
     juce::MidiKeyboardComponent keyboard;
+
+    // home — bottom strip: one quick knob + LED per FX, click a module for the FX page
+    juce::TextButton stripHitChorus, stripHitTrem, stripHitVerb;
+    juce::Slider stripChorusKnob, stripTremKnob, stripVerbKnob;
+    TlmLed stripChorusLed { juce::Colour (0xff58d158) };
+    TlmLed stripTremLed   { juce::Colour (0xff58d158) };
+    TlmLed stripVerbLed   { juce::Colour (0xffffa726) };
 
     // FX page
     struct FxModuleUi
     {
         juce::ToggleButton on;
         juce::Slider k1, k2, k3;
-        juce::Label title, l1, l2, l3;
-        juce::Colour panel;
     };
     FxModuleUi chorusUi, tremUi, delayUi, verbUi;
     juce::MidiKeyboardComponent slimKeyboard;

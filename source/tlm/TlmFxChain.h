@@ -76,6 +76,34 @@ public:
         }
     }
 
+    // Clear every delay line / reverb state — called on program change so the
+    // previous preset's tails never bleed into the next one.
+    void reset()
+    {
+        std::fill (chorusBufL.begin(), chorusBufL.end(), 0.0f);
+        std::fill (chorusBufR.begin(), chorusBufR.end(), 0.0f);
+        chorusWrite = 0; chorusPhase = 0.0;
+        std::fill (delayBufL.begin(), delayBufL.end(), 0.0f);
+        std::fill (delayBufR.begin(), delayBufR.end(), 0.0f);
+        delayWrite = 0;
+        tremPhase = 0.0;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            for (int i = 0; i < numCombs; ++i)
+            {
+                std::fill (combBuf[ch][i].begin(), combBuf[ch][i].end(), 0.0f);
+                combIdx[ch][i] = 0; combStore[ch][i] = 0.0f;
+            }
+            for (int i = 0; i < numAllpass; ++i)
+            {
+                std::fill (apBuf[ch][i].begin(), apBuf[ch][i].end(), 0.0f);
+                apIdx[ch][i] = 0;
+            }
+        }
+        shX1L = shY1L = shX2L = shY2L = 0.0f;
+        shX1R = shY1R = shX2R = shY2R = 0.0f;
+    }
+
     void process (juce::AudioBuffer<float>& buffer)
     {
         const int numSamples = buffer.getNumSamples();
@@ -194,6 +222,17 @@ public:
                 L[i] = inL + wetL * mix;
                 R[i] = inR + wetR * mix;
             }
+        }
+
+        // --- Master makeup gain + soft safety clip ---------------------------
+        // The DX7 engine is gain-staged for 16-voice polyphony, so a single
+        // voice is quiet on its own (Sam's V0.1 feedback: "sounds too low").
+        // A gentle tanh stage lifts the level ~+4 dB near-linear for normal
+        // playing and soft-limits only true peaks.
+        for (int i = 0; i < numSamples; ++i)
+        {
+            L[i] = std::tanh (1.8f * L[i]) * 0.92f;
+            if (numCh > 1) R[i] = std::tanh (1.8f * R[i]) * 0.92f;
         }
     }
 

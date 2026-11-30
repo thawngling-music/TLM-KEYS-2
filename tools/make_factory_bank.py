@@ -156,38 +156,93 @@ VOICES.append(string_voice("SYNTH STR", detune=12, mod_ol=66, bright=8))
 VOICES.append(string_voice("SLOW STR", detune=9, mod_ol=44))
 
 # ---------------------------------------------------------------- LEADS (24-31)
-def sine_lead(name, mod_ol=0, mod_ratio=2, detune2=7, fb=0, vib=5):
-    return voice(name, [
-        op(*LEAD_ENV, ol=99, coarse=1, kvs=2),
-        op(*LEAD_ENV, ol=mod_ol, coarse=mod_ratio, kvs=3),
-        op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-        op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-        op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-        op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0, detune=detune2),
-    ], 32, feedback=fb, lfo=(38, 12, vib * 4, 0, 0, 1, vib))  # delayed vibrato
+# V0.2 redesign (Sam's V0.1 feedback: "all leads sound the same, no sine
+# smooth lead"). Every lead now has its OWN architecture — different
+# algorithm, envelope shape, pitch-EG character and vibrato — and the whole
+# category plays mono/legato with portamento glide (set in the processor's
+# setCurrentProgram), which is what makes a lead sing instead of stack.
+OFF = op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0)   # silent operator
+SINE_ENV = ([96, 72, 64, 54], [99, 97, 95, 0])  # instant, full sustain, smooth release
 
-VOICES.append(sine_lead("SINE LEAD"))                       # pure sine (Cheating-on-You-style smoothness target)
-VOICES.append(sine_lead("SOUL LEAD", mod_ol=34, mod_ratio=2, vib=6))   # a breath of 2:1 harmonic
-VOICES.append(sine_lead("MIDNITE LD", mod_ol=48, mod_ratio=3, vib=6))
+# 24 — the pure sine lead: ONE carrier, nothing else. Smoothness comes from
+# the mono legato + glide in the engine and the delayed vibrato.
+VOICES.append(voice("SINE LEAD", [
+    op(*SINE_ENV, ol=99, coarse=1, kvs=2),
+    OFF, OFF, OFF, OFF, OFF,
+], 32, feedback=0, lfo=(42, 16, 26, 0, 0, 1, 5)))
+
+# 25 — soul lead: 1:1 stack with velocity warmth + a soft 2:1 stack, and a
+# pitch-EG scoop (starts a touch flat, leans up into the note) — vocal feel.
+VOICES.append(voice("SOUL LEAD", [
+    op(*([94, 66, 58, 50], [99, 95, 93, 0]), ol=98, coarse=1, kvs=2),
+    op(*([94, 66, 58, 50], [99, 95, 93, 0]), ol=46, coarse=1, kvs=4),
+    op(*([90, 62, 56, 48], [99, 94, 92, 0]), ol=52, coarse=2, kvs=2),
+    op(*([90, 62, 56, 48], [99, 94, 92, 0]), ol=30, coarse=2, kvs=3),
+    OFF, OFF,
+], 5, feedback=2, peg_r=[72, 64, 99, 99], peg_l=[44, 50, 50, 50],
+   lfo=(38, 12, 22, 0, 0, 1, 5)))
+
+# 26 — midnight lead: darker and wider — detuned carrier pair, slow deep
+# vibrato, softer attack. Night-drive R&B.
+VOICES.append(voice("MIDNITE LD", [
+    op(*([84, 60, 54, 48], [99, 95, 93, 0]), ol=94, coarse=1, kvs=2),
+    op(*([84, 60, 54, 48], [99, 95, 93, 0]), ol=30, coarse=1, kvs=3),
+    op(*([84, 60, 54, 48], [99, 95, 93, 0]), ol=80, coarse=1, detune=10, kvs=2),
+    op(*([84, 60, 54, 48], [99, 95, 93, 0]), ol=22, coarse=3, kvs=2),
+    OFF, OFF,
+], 5, feedback=3, lfo=(30, 20, 30, 0, 0, 1, 6)))
+
+# 27 — soft lead: additive sine stack (1:1 + 2:1 + 3:1 + a breath of 4:1),
+# mellow like a soft synth flute.
 VOICES.append(voice("SOFT LEAD", [
-    op(*LEAD_ENV, ol=96, coarse=1, kvs=2),
-    op(*LEAD_ENV, ol=52, coarse=2, kvs=3),
-    op(*LEAD_ENV, ol=70, coarse=1, detune=10, kvs=1),
-    op(*LEAD_ENV, ol=30, coarse=4, kvs=2),
-    op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-    op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-], 5, feedback=3, lfo=(36, 14, 20, 0, 0, 1, 5)))
-VOICES.append(sine_lead("BREATH LD", mod_ol=58, mod_ratio=5, vib=4))
-VOICES.append(sine_lead("GOSPEL LD", mod_ol=42, mod_ratio=2, vib=7))
-VOICES.append(sine_lead("MELLOW LD", mod_ol=22, mod_ratio=2, vib=5))
+    op(*([88, 64, 58, 50], [99, 96, 94, 0]), ol=99, coarse=1, kvs=2),
+    op(*([88, 64, 58, 50], [99, 96, 94, 0]), ol=48, coarse=2, kvs=2),
+    op(*([88, 64, 58, 50], [99, 96, 94, 0]), ol=26, coarse=3, kvs=1),
+    op(*([88, 64, 58, 50], [99, 96, 94, 0]), ol=12, coarse=4, kvs=1),
+    OFF, OFF,
+], 32, feedback=0, lfo=(36, 14, 18, 0, 0, 1, 4)))
+
+# 28 — breath lead: 1:1 body plus an 11:1 modulator that speaks only in the
+# first instant of the note (breath chiff), over a slow-swell 2:1 carrier.
+VOICES.append(voice("BREATH LD", [
+    op(*([92, 66, 58, 50], [99, 95, 93, 0]), ol=96, coarse=1, kvs=2),
+    op(*([99, 80, 60, 50], [99, 20, 0, 0]), ol=64, coarse=11, kvs=5),
+    op(*([70, 56, 52, 46], [99, 94, 92, 0]), ol=40, coarse=2, kvs=1),
+    OFF, OFF, OFF,
+], 5, feedback=1, lfo=(34, 10, 16, 0, 0, 1, 4)))
+
+# 29 — gospel lead: additive stack with a detuned chorus pair and a
+# percussive 4:1 click on top; quicker vibrato. Organ-meets-synth lead.
+VOICES.append(voice("GOSPEL LD", [
+    op(*([97, 70, 62, 52], [99, 96, 94, 0]), ol=99, coarse=1, kvs=2),
+    op(*([97, 70, 62, 52], [99, 96, 94, 0]), ol=56, coarse=2, kvs=2),
+    op(*([97, 70, 62, 52], [99, 96, 94, 0]), ol=60, coarse=1, detune=9, kvs=1),
+    op(*([99, 84, 66, 54], [99, 30, 0, 0]), ol=20, coarse=4, kvs=3),
+    OFF, OFF,
+], 32, feedback=0, peg_r=[80, 70, 99, 99], peg_l=[54, 50, 50, 50],
+   lfo=(46, 8, 24, 0, 0, 1, 5)))
+
+# 30 — mellow lead: slow-blooming attack (the note swells in), low 1:1
+# modulation, a whisper of feedback edge from the third stack.
+VOICES.append(voice("MELLOW LD", [
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=97, coarse=1, kvs=2),
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=26, coarse=1, kvs=2),
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=54, coarse=1, detune=5, kvs=1),
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=18, coarse=2, kvs=1),
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=16, coarse=3, kvs=1),
+    op(*([76, 58, 52, 46], [99, 95, 93, 0]), ol=20, coarse=3, kvs=1),
+], 6, feedback=3, lfo=(32, 18, 20, 0, 0, 1, 5)))
+
+# 31 — bright lead: velocity-bright 2:1 stack, 7:1 tine ping in the attack,
+# pitch-EG chirp. The one that cuts through a mix.
 VOICES.append(voice("BRIGHT LD", [
-    op(*LEAD_ENV, ol=96, coarse=1, kvs=2),
-    op(*LEAD_ENV, ol=72, coarse=2, kvs=4),
-    op(*LEAD_ENV, ol=64, coarse=1, detune=9, kvs=1),
-    op(*TINE, ol=36, coarse=7, kvs=4),
-    op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-    op(*([0, 0, 0, 0], [0, 0, 0, 0]), ol=0),
-], 5, feedback=5, lfo=(40, 10, 22, 0, 0, 1, 5)))
+    op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=97, coarse=1, kvs=2),
+    op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=78, coarse=2, kvs=5),
+    op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=62, coarse=2, kvs=2),
+    op(*TINE, ol=30, coarse=7, kvs=4),
+    OFF, OFF,
+], 5, feedback=5, peg_r=[78, 66, 99, 99], peg_l=[56, 48, 50, 50],
+   lfo=(44, 10, 26, 0, 0, 1, 5)))
 
 assert len(VOICES) == 32, len(VOICES)
 

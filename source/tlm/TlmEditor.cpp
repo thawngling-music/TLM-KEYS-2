@@ -1,8 +1,17 @@
 /*
   TLM Signature Keys — editor implementation. See TlmEditor.h.
+
+  V0.2 image-based UI: the approved renders (UI-APPROVED-V5 home,
+  FX-PAGE-APPROVED) are drawn as full-window background plates and every
+  live control sits exactly over its baked counterpart. All layout is in
+  fractions of the window size, measured from the reference images, so the
+  overlay stays registered at any window size. Nothing overlaps the preset
+  tray's < > chevrons (the V0.1 "next preset" bug was a label drawn over
+  the button).
 */
 
 #include "TlmEditor.h"
+#include "BinaryData.h"
 #include "../core/Cartridge.h"
 #include <set>
 
@@ -11,20 +20,13 @@ namespace
     const juce::Colour kGold      (0xffb8912c);
     const juce::Colour kGoldSoft  (0xffc9a227);
     const juce::Colour kCharcoal  (0xff2b2b2b);
-    const juce::Colour kPanelEdge (0xffc8c2b4);
-
-    juce::Font labelFont (float h = 11.0f)
-    {
-        return juce::Font (juce::FontOptions (h, juce::Font::bold));
-    }
+    const juce::Colour kLedGreen  (0xff58d158);
 }
 
 //==============================================================================
 TlmLookAndFeel::TlmLookAndFeel()
 {
     setColour (juce::Slider::rotarySliderFillColourId, kGoldSoft);
-    setColour (juce::TextButton::buttonColourId, juce::Colour (0xffe9e6df));
-    setColour (juce::TextButton::textColourOffId, kCharcoal);
     setColour (juce::ToggleButton::textColourId, kCharcoal);
 }
 
@@ -32,65 +34,90 @@ void TlmLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int widt
                                        float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
                                        juce::Slider&)
 {
-    const float diameter = (float) juce::jmin (width, height);
-    const auto cx = x + width * 0.5f, cy = y + height * 0.5f;
-    const float radius = diameter * 0.5f - 2.0f;
-    const auto bounds = juce::Rectangle<float> (cx - radius, cy - radius, radius * 2, radius * 2);
+    const float d = (float) juce::jmin (width, height);
+    const float cx = x + width * 0.5f, cy = y + height * 0.5f;
+    const float r = d * 0.5f;
 
-    // tick arc
-    g.setColour (kCharcoal.withAlpha (0.45f));
-    for (int i = 0; i <= 10; ++i)
+    // soft drop shadow on the panel
+    g.setColour (juce::Colours::black.withAlpha (0.28f));
+    g.fillEllipse (cx - r * 0.97f, cy - r * 0.88f, r * 1.94f, r * 1.94f);
+
+    // knurled rim
+    g.setColour (juce::Colour (0xff77726a));
+    g.fillEllipse (cx - r, cy - r, d, d);
+    g.setColour (juce::Colour (0xff9a958a));
+    for (int i = 0; i < 36; ++i)
     {
-        const float a = rotaryStartAngle + (rotaryEndAngle - rotaryStartAngle) * (i / 10.0f);
-        const float r1 = radius + 1.0f, r2 = radius + (i % 5 == 0 ? 5.0f : 3.0f);
-        g.drawLine (cx + std::sin (a) * -r1 * -1.0f, cy - std::cos (a) * r1,
-                    cx + std::sin (a) * -r2 * -1.0f, cy - std::cos (a) * r2, 1.0f);
+        const float a = (float) i / 36.0f * juce::MathConstants<float>::twoPi;
+        const float sx = std::sin (a), sy = -std::cos (a);
+        g.drawLine (cx + sx * r * 0.93f, cy + sy * r * 0.93f,
+                    cx + sx * r * 0.995f, cy + sy * r * 0.995f, 1.1f);
     }
 
-    // brushed silver cap
-    juce::ColourGradient grad (juce::Colour (0xfff6f4ef), cx, bounds.getY(),
-                               juce::Colour (0xffc9c5bc), cx, bounds.getBottom(), false);
+    // brushed silver cap (radial shading, light from top-left)
+    const float capR = r * 0.80f;
+    juce::ColourGradient grad (juce::Colour (0xfffdfbf5), cx - capR * 0.55f, cy - capR * 0.65f,
+                               juce::Colour (0xffaeaa9f), cx + capR * 0.45f, cy + capR * 0.75f, false);
     g.setGradientFill (grad);
-    g.fillEllipse (bounds);
-    g.setColour (juce::Colour (0xff9a958a));
-    g.drawEllipse (bounds, 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.5f));
-    g.drawEllipse (bounds.reduced (2.5f), 1.0f);
+    g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
+    g.setColour (juce::Colour (0xff8a857b));
+    g.drawEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.45f));
+    g.drawEllipse (cx - capR * 0.82f, cy - capR * 0.82f, capR * 1.64f, capR * 1.64f, 1.0f);
 
-    // gold pointer
-    const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
-    juce::Path p;
-    const float pointerLen = radius * 0.82f;
-    p.addRectangle (-1.4f, -pointerLen, 2.8f, pointerLen * 0.62f);
-    p.applyTransform (juce::AffineTransform::rotation (angle).translated (cx, cy));
+    // gold pointer (JUCE rotary convention: angle from 12 o'clock, clockwise)
+    const float a = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+    const float sx = std::sin (a), sy = -std::cos (a);
     g.setColour (kGold);
-    g.fillPath (p);
+    g.drawLine (cx + sx * capR * 0.38f, cy + sy * capR * 0.38f,
+                cx + sx * capR * 0.88f, cy + sy * capR * 0.88f, juce::jmax (1.6f, d * 0.05f));
+
+    // centre cap dot
+    g.setColour (juce::Colour (0xff7d786d));
+    g.fillEllipse (cx - r * 0.09f, cy - r * 0.09f, r * 0.18f, r * 0.18f);
 }
 
-void TlmLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b,
-                                       bool highlighted, bool down)
+void TlmLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
+                                       bool, bool)
 {
-    auto bounds = b.getLocalBounds().toFloat();
-    const float boxSize = juce::jmin (16.0f, bounds.getHeight());
-    const auto box = juce::Rectangle<float> (bounds.getX(), bounds.getCentreY() - boxSize * 0.5f, boxSize, boxSize);
+    // LED dot on the left + small silver pill switch on the right — drawn to
+    // sit exactly over the baked switch in the reference images. No text:
+    // the ON/OFF / ACTIVE captions are part of the artwork.
+    const auto b = button.getLocalBounds().toFloat();
+    const bool on = button.getToggleState();
+    const float cy = b.getCentreY();
 
-    g.setColour (juce::Colour (0xfff4f1ea));
-    g.fillRoundedRectangle (box, 3.0f);
-    g.setColour (highlighted ? kGold : juce::Colour (0xff8f897d));
-    g.drawRoundedRectangle (box, 3.0f, 1.2f);
-
-    if (b.getToggleState())
+    const float ledR = juce::jmin (5.5f, b.getHeight() * 0.20f);
+    const float ledX = b.getX() + ledR + 1.5f;
+    if (on)
     {
-        g.setColour (juce::Colour (0xff37c978)); // green LED feel, matches approved toggle
-        g.fillEllipse (box.reduced (4.0f));
+        g.setColour (kLedGreen.withAlpha (0.35f));
+        g.fillEllipse (ledX - ledR * 1.9f, cy - ledR * 1.9f, ledR * 3.8f, ledR * 3.8f);
+        g.setColour (kLedGreen);
+        g.fillEllipse (ledX - ledR, cy - ledR, ledR * 2.0f, ledR * 2.0f);
+    }
+    else
+    {
+        g.setColour (juce::Colour (0xff8f8a7d));
+        g.fillEllipse (ledX - ledR * 0.8f, cy - ledR * 0.8f, ledR * 1.6f, ledR * 1.6f);
     }
 
-    g.setColour (kCharcoal);
-    g.setFont (labelFont (11.0f));
-    g.drawFittedText (b.getButtonText(),
-                      juce::Rectangle<int> ((int) (box.getRight() + 6), (int) bounds.getY(),
-                                            (int) (bounds.getRight() - box.getRight() - 6), (int) bounds.getHeight()),
-                      juce::Justification::centredLeft, 1);
+    const float swW = juce::jmin (30.0f, b.getWidth() * 0.52f);
+    const float swH = juce::jmin (16.0f, b.getHeight() * 0.55f);
+    const auto sw = juce::Rectangle<float> (b.getRight() - swW - 1.0f, cy - swH * 0.5f, swW, swH);
+    juce::ColourGradient grad (juce::Colour (0xfff4f1ea), sw.getX(), sw.getY(),
+                               juce::Colour (0xffb9b4a8), sw.getX(), sw.getBottom(), false);
+    g.setGradientFill (grad);
+    g.fillRoundedRectangle (sw, swH * 0.5f);
+    g.setColour (juce::Colour (0xff8a857b));
+    g.drawRoundedRectangle (sw, swH * 0.5f, 1.0f);
+
+    const float knobR = swH * 0.36f;
+    const float kx = on ? sw.getRight() - knobR - 2.5f : sw.getX() + knobR + 2.5f;
+    g.setColour (juce::Colour (0xff6e6a61));
+    g.fillEllipse (kx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.5f));
+    g.fillEllipse (kx - knobR * 0.55f, cy - knobR * 0.75f, knobR * 0.9f, knobR * 0.7f);
 }
 
 //==============================================================================
@@ -104,17 +131,14 @@ void TlmLightGuide::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
 
-    // recessed dark channel, embedded in the bar (not stuck on top)
-    juce::ColourGradient chan (juce::Colour (0xff14161c), bounds.getX(), bounds.getY(),
-                               juce::Colour (0xff232833), bounds.getX(), bounds.getBottom(), false);
+    // recessed dark channel, embedded flush in the bar above the keys
+    juce::ColourGradient chan (juce::Colour (0xff101216), bounds.getX(), bounds.getY(),
+                               juce::Colour (0xff1d222c), bounds.getX(), bounds.getBottom(), false);
     g.setGradientFill (chan);
     g.fillRoundedRectangle (bounds, 4.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.setColour (juce::Colours::black.withAlpha (0.65f));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 4.0f, 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawLine (bounds.getX() + 3, bounds.getY() + 1.5f, bounds.getRight() - 3, bounds.getY() + 1.5f, 1.0f);
 
-    // count white keys in range for positioning
     auto isBlack = [] (int n) { const int pc = n % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; };
     int numWhites = 0;
     for (int n = low; n <= high; ++n) if (! isBlack (n)) ++numWhites;
@@ -129,73 +153,56 @@ void TlmLightGuide::paint (juce::Graphics& g)
     {
         float centreX;
         if (isBlack (n))
-            centreX = bounds.getX() + whiteW * (float) whiteIndex; // boundary before next white
+            centreX = bounds.getX() + whiteW * (float) whiteIndex;
         else
         {
             centreX = bounds.getX() + whiteW * ((float) whiteIndex + 0.5f);
             ++whiteIndex;
         }
 
-        const bool on = keyboardState.isNoteOn (1, n) || keyboardState.isNoteOn (2, n)
-                     || keyboardState.isNoteOn (3, n) || keyboardState.isNoteOn (4, n)
-                     || keyboardState.isNoteOn (5, n) || keyboardState.isNoteOn (6, n)
-                     || keyboardState.isNoteOn (7, n) || keyboardState.isNoteOn (8, n)
-                     || keyboardState.isNoteOn (9, n) || keyboardState.isNoteOn (10, n)
-                     || keyboardState.isNoteOn (11, n) || keyboardState.isNoteOn (12, n)
-                     || keyboardState.isNoteOn (13, n) || keyboardState.isNoteOn (14, n)
-                     || keyboardState.isNoteOn (15, n) || keyboardState.isNoteOn (16, n);
+        bool on = false;
+        for (int ch = 1; ch <= 16 && ! on; ++ch)
+            on = keyboardState.isNoteOn (ch, n);
 
-        const float ledW = juce::jmax (3.0f, whiteW * 0.42f);
+        const float ledW = juce::jmax (3.0f, whiteW * 0.44f);
         const auto led = juce::Rectangle<float> (centreX - ledW * 0.5f, bounds.getCentreY() - 2.0f, ledW, 4.0f);
 
         if (on)
         {
-            // soft pulsing blue glow
             g.setColour (juce::Colour (0xff2f7bff).withAlpha (0.35f * pulse));
             g.fillEllipse (led.expanded (4.0f, 3.0f));
-            g.setColour (juce::Colour (0xff5ea0ff).withAlpha (pulse));
+            g.setColour (juce::Colour (0xff6fb2ff).withAlpha (pulse));
             g.fillRoundedRectangle (led, 2.0f);
-            g.setColour (juce::Colour (0xffcfe4ff).withAlpha (pulse));
-            g.fillRoundedRectangle (led.reduced (ledW * 0.22f, 1.2f), 1.5f);
+            g.setColour (juce::Colour (0xffd8ecff).withAlpha (pulse));
+            g.fillRoundedRectangle (led.reduced (ledW * 0.28f, 1.2f), 1.0f);
         }
         else
         {
-            g.setColour (juce::Colour (0xff1d3a66).withAlpha (0.85f));
+            g.setColour (juce::Colour (0xff274a75).withAlpha (0.85f));
             g.fillRoundedRectangle (led, 2.0f);
         }
     }
 }
 
 //==============================================================================
-void TlmVelocityCurve::paint (juce::Graphics& g)
+void TlmLed::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    g.setColour (juce::Colour (0xfffbf7ee));
-    g.fillRoundedRectangle (bounds, 4.0f);
-    g.setColour (kPanelEdge);
-    g.drawRoundedRectangle (bounds, 4.0f, 1.0f);
-
-    g.setColour (kCharcoal.withAlpha (0.15f));
-    for (int i = 1; i < 4; ++i)
+    const auto b = getLocalBounds().toFloat();
+    if (state)
     {
-        const float fx = bounds.getX() + bounds.getWidth() * i / 4.0f;
-        const float fy = bounds.getY() + bounds.getHeight() * i / 4.0f;
-        g.drawLine (fx, bounds.getY(), fx, bounds.getBottom());
-        g.drawLine (bounds.getX(), fy, bounds.getRight(), fy);
+        g.setColour (onColour.withAlpha (0.35f));
+        g.fillEllipse (b);
+        g.setColour (onColour);
+        g.fillEllipse (b.reduced (b.getWidth() * 0.24f));
+        g.setColour (juce::Colours::white.withAlpha (0.65f));
+        g.fillEllipse (b.reduced (b.getWidth() * 0.38f, b.getHeight() * 0.38f)
+                        .translated (-b.getWidth() * 0.08f, -b.getHeight() * 0.08f));
     }
-
-    juce::Path curve;
-    const int steps = 40;
-    for (int i = 0; i <= steps; ++i)
+    else
     {
-        const float t = i / (float) steps;
-        const float v = std::pow (t, 1.6f);
-        const float px = bounds.getX() + t * bounds.getWidth();
-        const float py = bounds.getBottom() - v * bounds.getHeight();
-        if (i == 0) curve.startNewSubPath (px, py); else curve.lineTo (px, py);
+        g.setColour (juce::Colour (0xff8f8a7d));
+        g.fillEllipse (b.reduced (b.getWidth() * 0.24f));
     }
-    g.setColour (juce::Colour (0xffe08a2e));
-    g.strokePath (curve, juce::PathStrokeType (2.0f));
 }
 
 //==============================================================================
@@ -207,46 +214,17 @@ TlmEditor::TlmEditor (DexedAudioProcessor& p)
 {
     setLookAndFeel (&lnf);
 
-    // ---- top bar controls ----------------------------------------------------
-    for (auto* b : { &prevBtn, &nextBtn, &homeTab, &fxTab, &settingsBtn })
-        addAndMakeVisible (b);
+    homeImg = juce::ImageCache::getFromMemory (BinaryData::home_jpg, BinaryData::home_jpgSize);
+    fxImg   = juce::ImageCache::getFromMemory (BinaryData::fx_jpg,   BinaryData::fx_jpgSize);
 
-    presetBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xfff7f3ea));
-    addAndMakeVisible (presetBtn);
-    presetBtn.onClick = [this] { showPresetMenu(); };
-    prevBtn.onClick = [this]
-    {
-        const int n = proc.getNumPrograms();
-        proc.setCurrentProgram ((proc.getCurrentProgram() + n - 1) % n);
-    };
-    nextBtn.onClick = [this]
-    {
-        proc.setCurrentProgram ((proc.getCurrentProgram() + 1) % proc.getNumPrograms());
-    };
-    homeTab.onClick = [this] { setPage (false); };
-    fxTab.onClick   = [this] { setPage (true); };
-    settingsBtn.onClick = [this] { showAbout(); };
+    auto& fx = proc.tlmFx;
 
-    chordCaption.setText ("CHORD", juce::dontSendNotification);
-    chordCaption.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
-    chordCaption.setColour (juce::Label::textColourId, kCharcoal.withAlpha (0.6f));
-    chordCaption.setJustificationType (juce::Justification::centred);
-    chordName.setFont (juce::Font (juce::FontOptions (19.0f, juce::Font::bold)));
-    chordName.setColour (juce::Label::textColourId, kCharcoal);
-    chordName.setJustificationType (juce::Justification::centred);
-    chordNotes.setFont (juce::Font (juce::FontOptions (10.0f)));
-    chordNotes.setColour (juce::Label::textColourId, kCharcoal.withAlpha (0.65f));
-    chordNotes.setJustificationType (juce::Justification::centred);
-    addAndMakeVisible (chordCaption);
-    addAndMakeVisible (chordName);
-    addAndMakeVisible (chordNotes);
-
-    // ---- Layer A knobs ---------------------------------------------------------
-    makeKnob (brightKnob, brightLbl, "BRIGHTNESS", -12.0, 12.0, 0.0);
+    // ---- Layer A knobs -----------------------------------------------------
+    makeKnob (brightKnob, -12.0, 12.0, 0.0);
     brightKnob.onValueChange = [this] { proc.tlmFx.brightDb = (float) brightKnob.getValue(); };
-    makeKnob (toneKnob, toneLbl, "TONE", 0.0, 1.0, 1.0);
-    makeKnob (attackKnob, attackLbl, "ATTACK", 0.0, 1.0, 0.5);
-    makeKnob (releaseKnob, releaseLbl, "RELEASE", 0.0, 1.0, 0.5);
+    makeKnob (toneKnob, 0.0, 1.0, 1.0);
+    makeKnob (attackKnob, 0.0, 1.0, 0.5);
+    makeKnob (releaseKnob, 0.0, 1.0, 0.5);
     auto envChanged = [this]
     {
         proc.setTlmEnvelopeMacros ((float) attackKnob.getValue(), (float) releaseKnob.getValue());
@@ -255,36 +233,29 @@ TlmEditor::TlmEditor (DexedAudioProcessor& p)
     releaseKnob.onValueChange = envChanged;
     toneAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         proc.parameters, "cutoff", toneKnob);
-    addAndMakeVisible (velocityCurve);
 
-    // ---- Layer B knobs ---------------------------------------------------------
-    makeKnob (blendKnob, blendLbl, "BLEND", 0.0, 1.0, proc.tlmPad.blend.load());
+    // ---- Layer B knobs + toggle (layout exactly as the approved UI) -------
+    makeKnob (blendKnob, 0.0, 1.0, proc.tlmPad.blend.load());
     blendKnob.onValueChange = [this] { proc.tlmPad.blend = (float) blendKnob.getValue(); };
-    makeKnob (warmthKnob, warmthLbl, "WARMTH", 0.0, 1.0, proc.tlmPad.warmth.load());
+    makeKnob (warmthKnob, 0.0, 1.0, proc.tlmPad.warmth.load());
     warmthKnob.onValueChange = [this] { proc.tlmPad.warmth = (float) warmthKnob.getValue(); };
-    makeKnob (cutoffKnob, cutoffLbl, "CUTOFF", 0.0, 1.0, proc.tlmPad.cutoffNorm.load());
+    makeKnob (cutoffKnob, 0.0, 1.0, proc.tlmPad.cutoffNorm.load());
     cutoffKnob.onValueChange = [this] { proc.tlmPad.cutoffNorm = (float) cutoffKnob.getValue(); };
-    makeKnob (resoKnob, resoLbl, "RESONANCE", 0.0, 1.0, proc.tlmPad.resoNorm.load());
-    resoKnob.onValueChange = [this] { proc.tlmPad.resoNorm = (float) resoKnob.getValue(); };
-
-    layerToggle.setButtonText ("LAYER ON/OFF");
+    // (The pad's resonance stays at its designed default — the approved UI
+    // gives Layer B three knobs plus the on/off toggle.)
     layerToggle.setToggleState (proc.tlmPad.enabled.load(), juce::dontSendNotification);
     layerToggle.onClick = [this] { proc.tlmPad.enabled = layerToggle.getToggleState(); };
-    addAndMakeVisible (layerToggle);
+    addChildComponent (layerToggle);
 
-    fxEntryBtn.setButtonText (juce::String::fromUTF8 ("FX  \xc2\xb7  CHORUS / TREMOLO / DELAY / REVERB   >"));
-    fxEntryBtn.onClick = [this] { setPage (true); };
-    addAndMakeVisible (fxEntryBtn);
-
-    // ---- keyboards --------------------------------------------------------------
+    // ---- keyboards -----------------------------------------------------------
     for (auto* kb : { &keyboard, &slimKeyboard })
     {
         kb->setAvailableRange (36, 96);
         kb->setVelocity (1.0f, true); // velocity follows click height on the key
         kb->setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xfff8f3e6));
         kb->setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff17181c));
-        kb->setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour (0xd9ff9d2e));
-        kb->setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour (0x22ff9d2e));
+        kb->setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour (0x668fc7ff));
+        kb->setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour (0x228fc7ff));
         kb->setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xffb9b2a2));
         kb->setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colour (0x55000000));
         kb->setScrollButtonsVisible (false);
@@ -293,65 +264,113 @@ TlmEditor::TlmEditor (DexedAudioProcessor& p)
     addAndMakeVisible (keyboard);
     addChildComponent (slimKeyboard);
 
-    // ---- FX page modules ----------------------------------------------------------
-    auto setupModule = [this] (FxModuleUi& m, const juce::String& title, juce::Colour panel,
-                               const juce::String& t1, double min1, double max1, double v1,
-                               const juce::String& t2, double min2, double max2, double v2,
-                               const juce::String& t3, double min3, double max3, double v3,
-                               bool on)
+    // ---- Home bottom strip: quick FX knobs; click a module -> FX page -------
+    makeHit (stripHitChorus); makeHit (stripHitTrem); makeHit (stripHitVerb);
+    stripHitChorus.onClick = [this] { setPage (true); };
+    stripHitTrem.onClick   = [this] { setPage (true); };
+    stripHitVerb.onClick   = [this] { setPage (true); };
+
+    makeKnob (stripChorusKnob, 0.0, 1.0, fx.chorusMix.load());
+    stripChorusKnob.onValueChange = [this] { proc.tlmFx.chorusMix = (float) stripChorusKnob.getValue(); };
+    makeKnob (stripTremKnob, 0.1, 12.0, fx.tremRate.load());
+    stripTremKnob.onValueChange = [this] { proc.tlmFx.tremRate = (float) stripTremKnob.getValue(); };
+    makeKnob (stripVerbKnob, 0.3, 10.0, fx.verbDecay.load());
+    stripVerbKnob.onValueChange = [this] { proc.tlmFx.verbDecay = (float) stripVerbKnob.getValue(); };
+    addAndMakeVisible (stripChorusLed);
+    addAndMakeVisible (stripTremLed);
+    addAndMakeVisible (stripVerbLed);
+
+    // ---- FX page modules -------------------------------------------------------
+    auto setupModule = [this] (FxModuleUi& m, bool on)
     {
-        m.panel = panel;
-        m.title.setText (title, juce::dontSendNotification);
-        m.title.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
-        m.title.setColour (juce::Label::textColourId, kCharcoal);
-        m.title.setJustificationType (juce::Justification::centred);
-        m.on.setButtonText ("ON/OFF");
         m.on.setToggleState (on, juce::dontSendNotification);
-        makeKnob (m.k1, m.l1, t1, min1, max1, v1);
-        makeKnob (m.k2, m.l2, t2, min2, max2, v2);
-        makeKnob (m.k3, m.l3, t3, min3, max3, v3);
-        for (auto* c : { (juce::Component*) &m.title, (juce::Component*) &m.on,
-                         (juce::Component*) &m.k1, (juce::Component*) &m.k2, (juce::Component*) &m.k3,
-                         (juce::Component*) &m.l1, (juce::Component*) &m.l2, (juce::Component*) &m.l3 })
-            addChildComponent (c);
+        addChildComponent (m.on);
+        addChildComponent (m.k1);
+        addChildComponent (m.k2);
+        addChildComponent (m.k3);
     };
 
-    auto& fx = proc.tlmFx;
-    setupModule (chorusUi, "CHORUS", juce::Colour (0xffd9cfee), "RATE", 0.05, 8.0, fx.chorusRate.load(),
-                 "DEPTH", 0.0, 1.0, fx.chorusDepth.load(), "MIX", 0.0, 1.0, fx.chorusMix.load(), fx.chorusOn.load());
+    makeKnob (chorusUi.k1, 0.05, 8.0, fx.chorusRate.load());
+    makeKnob (chorusUi.k2, 0.0, 1.0, fx.chorusDepth.load());
+    makeKnob (chorusUi.k3, 0.0, 1.0, fx.chorusMix.load());
+    setupModule (chorusUi, fx.chorusOn.load());
     chorusUi.on.onClick = [this] { proc.tlmFx.chorusOn = chorusUi.on.getToggleState(); };
     chorusUi.k1.onValueChange = [this] { proc.tlmFx.chorusRate = (float) chorusUi.k1.getValue(); };
     chorusUi.k2.onValueChange = [this] { proc.tlmFx.chorusDepth = (float) chorusUi.k2.getValue(); };
-    chorusUi.k3.onValueChange = [this] { proc.tlmFx.chorusMix = (float) chorusUi.k3.getValue(); };
+    chorusUi.k3.onValueChange = [this] { proc.tlmFx.chorusMix = (float) chorusUi.k3.getValue(); syncFxSliders(); };
 
-    setupModule (tremUi, "TREMOLO", juce::Colour (0xfff2dcae), "RATE", 0.1, 12.0, fx.tremRate.load(),
-                 "DEPTH", 0.0, 1.0, fx.tremDepth.load(), "SHAPE", 0.0, 1.0, fx.tremShape.load(), fx.tremOn.load());
+    makeKnob (tremUi.k1, 0.1, 12.0, fx.tremRate.load());
+    makeKnob (tremUi.k2, 0.0, 1.0, fx.tremDepth.load());
+    makeKnob (tremUi.k3, 0.0, 1.0, fx.tremShape.load());
+    setupModule (tremUi, fx.tremOn.load());
     tremUi.on.onClick = [this] { proc.tlmFx.tremOn = tremUi.on.getToggleState(); };
-    tremUi.k1.onValueChange = [this] { proc.tlmFx.tremRate = (float) tremUi.k1.getValue(); };
+    tremUi.k1.onValueChange = [this] { proc.tlmFx.tremRate = (float) tremUi.k1.getValue(); syncFxSliders(); };
     tremUi.k2.onValueChange = [this] { proc.tlmFx.tremDepth = (float) tremUi.k2.getValue(); };
     tremUi.k3.onValueChange = [this] { proc.tlmFx.tremShape = (float) tremUi.k3.getValue(); };
 
-    setupModule (delayUi, "DELAY", juce::Colour (0xffbcdcd2), "TIME", 30.0, 1200.0, fx.delayMs.load(),
-                 "FEEDBACK", 0.0, 0.85, fx.delayFb.load(), "MIX", 0.0, 1.0, fx.delayMix.load(), fx.delayOn.load());
+    makeKnob (delayUi.k1, 30.0, 1200.0, fx.delayMs.load());
+    makeKnob (delayUi.k2, 0.0, 0.85, fx.delayFb.load());
+    makeKnob (delayUi.k3, 0.0, 1.0, fx.delayMix.load());
+    setupModule (delayUi, fx.delayOn.load());
     delayUi.on.onClick = [this] { proc.tlmFx.delayOn = delayUi.on.getToggleState(); };
     delayUi.k1.onValueChange = [this] { proc.tlmFx.delayMs = (float) delayUi.k1.getValue(); };
     delayUi.k2.onValueChange = [this] { proc.tlmFx.delayFb = (float) delayUi.k2.getValue(); };
     delayUi.k3.onValueChange = [this] { proc.tlmFx.delayMix = (float) delayUi.k3.getValue(); };
 
-    setupModule (verbUi, "REVERB", juce::Colour (0xffbfd6ee), "DECAY", 0.3, 10.0, fx.verbDecay.load(),
-                 "TONE", 0.0, 1.0, fx.verbTone.load(), "MIX", 0.0, 1.0, fx.verbMix.load(), fx.verbOn.load());
+    makeKnob (verbUi.k1, 0.3, 10.0, fx.verbDecay.load());
+    makeKnob (verbUi.k2, 0.0, 1.0, fx.verbTone.load());
+    makeKnob (verbUi.k3, 0.0, 1.0, fx.verbMix.load());
+    setupModule (verbUi, fx.verbOn.load());
     verbUi.on.onClick = [this] { proc.tlmFx.verbOn = verbUi.on.getToggleState(); };
-    verbUi.k1.onValueChange = [this] { proc.tlmFx.verbDecay = (float) verbUi.k1.getValue(); };
+    verbUi.k1.onValueChange = [this] { proc.tlmFx.verbDecay = (float) verbUi.k1.getValue(); syncFxSliders(); };
     verbUi.k2.onValueChange = [this] { proc.tlmFx.verbTone = (float) verbUi.k2.getValue(); };
     verbUi.k3.onValueChange = [this] { proc.tlmFx.verbMix = (float) verbUi.k3.getValue(); };
+
+    // ---- top-bar labels (never intercept clicks) ------------------------------
+    presetLabel.setColour (juce::Label::textColourId, kCharcoal);
+    presetLabel.setJustificationType (juce::Justification::centred);
+    presetLabel.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (presetLabel);
+
+    chordCaption.setText ("CHORD", juce::dontSendNotification);
+    chordCaption.setColour (juce::Label::textColourId, kCharcoal.withAlpha (0.6f));
+    chordCaption.setJustificationType (juce::Justification::centred);
+    chordName.setColour (juce::Label::textColourId, kCharcoal);
+    chordName.setJustificationType (juce::Justification::centred);
+    chordNotes.setColour (juce::Label::textColourId, kCharcoal.withAlpha (0.65f));
+    chordNotes.setJustificationType (juce::Justification::centred);
+    for (auto* l : { &chordCaption, &chordName, &chordNotes })
+    {
+        l->setInterceptsMouseClicks (false, false);
+        addAndMakeVisible (l);
+    }
+
+    // ---- top-bar hit areas (added last: always on top, nothing covers them) ---
+    makeHit (hitHome); makeHit (hitFx);
+    hitHome.onClick = [this] { setPage (false); };
+    hitFx.onClick   = [this] { setPage (true); };
+    makeHit (hitPrev); makeHit (hitNext); makeHit (hitPreset); makeHit (hitSettings);
+    hitPrev.onClick = [this]
+    {
+        const int n = proc.getNumPrograms();
+        proc.setCurrentProgram ((proc.getCurrentProgram() + n - 1) % n);
+    };
+    hitNext.onClick = [this]
+    {
+        proc.setCurrentProgram ((proc.getCurrentProgram() + 1) % proc.getNumPrograms());
+    };
+    hitPreset.onClick = [this] { showPresetMenu(); };
+    hitSettings.onClick = [this] { showAbout(); };
+    for (auto* b : { &hitPrev, &hitNext, &hitPreset, &hitSettings })
+        b->setVisible (true); // shared top-bar hits: always visible (makeHit adds hidden)
 
     setPage (false);
     startTimerHz (12);
 
     setResizable (true, true);
-    getConstrainer()->setFixedAspectRatio (1160.0 / 700.0);
-    getConstrainer()->setSizeLimits (812, 490, 1624, 980);
-    setSize (1160, 700);
+    getConstrainer()->setFixedAspectRatio (1.6);
+    getConstrainer()->setSizeLimits (870, 544, 1740, 1088);
+    setSize (1160, 725);
 }
 
 TlmEditor::~TlmEditor()
@@ -359,56 +378,91 @@ TlmEditor::~TlmEditor()
     setLookAndFeel (nullptr);
 }
 
-juce::Slider& TlmEditor::makeKnob (juce::Slider& slider, juce::Label& label, const juce::String& text,
-                                   double min, double max, double value)
+//==============================================================================
+juce::Rectangle<int> TlmEditor::fr (float x, float y, float w, float h) const
+{
+    return { (int) std::lround (x * (float) getWidth()),  (int) std::lround (y * (float) getHeight()),
+             (int) std::lround (w * (float) getWidth()),  (int) std::lround (h * (float) getHeight()) };
+}
+
+void TlmEditor::placeKnob (juce::Slider& slider, float cx, float cy, float dFrac)
+{
+    const int d = (int) std::lround (dFrac * (float) getWidth());
+    slider.setBounds ((int) std::lround (cx * (float) getWidth()) - d / 2,
+                      (int) std::lround (cy * (float) getHeight()) - d / 2, d, d);
+}
+
+void TlmEditor::placeLed (TlmLed& led, float cx, float cy)
+{
+    const int d = juce::jmax (8, (int) std::lround (0.013f * (float) getWidth()));
+    led.setBounds ((int) std::lround (cx * (float) getWidth()) - d / 2,
+                   (int) std::lround (cy * (float) getHeight()) - d / 2, d, d);
+}
+
+juce::Slider& TlmEditor::makeKnob (juce::Slider& slider, double min, double max, double value)
 {
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setRange (min, max, 0.001);
     slider.setValue (value, juce::dontSendNotification);
     addChildComponent (slider);
-
-    label.setText (text, juce::dontSendNotification);
-    label.setFont (labelFont (10.0f));
-    label.setColour (juce::Label::textColourId, kCharcoal.withAlpha (0.85f));
-    label.setJustificationType (juce::Justification::centred);
-    addChildComponent (label);
     return slider;
 }
 
-void TlmEditor::layoutKnob (juce::Slider& slider, juce::Label& label, juce::Rectangle<int> cell)
+void TlmEditor::makeHit (juce::TextButton& button)
 {
-    slider.setBounds (cell.removeFromTop (cell.getWidth()).withHeight (cell.getWidth()));
-    label.setBounds (cell.withHeight (16));
+    button.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    button.setColour (juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
+    button.setColour (juce::TextButton::textColourOffId, juce::Colours::transparentBlack);
+    button.setColour (juce::TextButton::textColourOnId, juce::Colours::transparentBlack);
+    button.setWantsKeyboardFocus (false);
+    addChildComponent (button);
 }
 
 //==============================================================================
-void TlmEditor::setPage (bool fx)
+void TlmEditor::syncFxSliders()
 {
-    onFxPage = fx;
-    homeTab.setColour (juce::TextButton::buttonColourId,
-                       fx ? juce::Colour (0xffe9e6df) : juce::Colour (0xfff3d9a0));
-    fxTab.setColour (juce::TextButton::buttonColourId,
-                     fx ? juce::Colour (0xfff3d9a0) : juce::Colour (0xffe9e6df));
+    auto& fx = proc.tlmFx;
+    auto set = [] (juce::Slider& s, float v) { s.setValue ((double) v, juce::dontSendNotification); };
+    set (chorusUi.k1, fx.chorusRate.load());  set (chorusUi.k2, fx.chorusDepth.load());
+    set (chorusUi.k3, fx.chorusMix.load());
+    set (tremUi.k1, fx.tremRate.load());      set (tremUi.k2, fx.tremDepth.load());
+    set (tremUi.k3, fx.tremShape.load());
+    set (delayUi.k1, fx.delayMs.load());      set (delayUi.k2, fx.delayFb.load());
+    set (delayUi.k3, fx.delayMix.load());
+    set (verbUi.k1, fx.verbDecay.load());     set (verbUi.k2, fx.verbTone.load());
+    set (verbUi.k3, fx.verbMix.load());
+    set (stripChorusKnob, fx.chorusMix.load());
+    set (stripTremKnob, fx.tremRate.load());
+    set (stripVerbKnob, fx.verbDecay.load());
+}
+
+void TlmEditor::setPage (bool fxPage)
+{
+    onFxPage = fxPage;
 
     juce::Component* homeComps[] = {
         &brightKnob, &toneKnob, &attackKnob, &releaseKnob,
-        &brightLbl, &toneLbl, &attackLbl, &releaseLbl,
-        &blendKnob, &warmthKnob, &cutoffKnob, &resoKnob,
-        &blendLbl, &warmthLbl, &cutoffLbl, &resoLbl,
-        &velocityCurve, &layerToggle, &fxEntryBtn, &lightGuide, &keyboard
+        &blendKnob, &warmthKnob, &cutoffKnob, &layerToggle,
+        &lightGuide, &keyboard,
+        &stripHitChorus, &stripHitTrem, &stripHitVerb,
+        &stripChorusKnob, &stripTremKnob, &stripVerbKnob,
+        &stripChorusLed, &stripTremLed, &stripVerbLed,
+        &chordCaption, &chordName, &chordNotes
     };
-    for (auto* c : homeComps) c->setVisible (! fx);
+    for (auto* c : homeComps) c->setVisible (! fxPage);
 
     juce::Component* fxComps[] = {
-        &chorusUi.title, &chorusUi.on, &chorusUi.k1, &chorusUi.k2, &chorusUi.k3, &chorusUi.l1, &chorusUi.l2, &chorusUi.l3,
-        &tremUi.title, &tremUi.on, &tremUi.k1, &tremUi.k2, &tremUi.k3, &tremUi.l1, &tremUi.l2, &tremUi.l3,
-        &delayUi.title, &delayUi.on, &delayUi.k1, &delayUi.k2, &delayUi.k3, &delayUi.l1, &delayUi.l2, &delayUi.l3,
-        &verbUi.title, &verbUi.on, &verbUi.k1, &verbUi.k2, &verbUi.k3, &verbUi.l1, &verbUi.l2, &verbUi.l3,
-        &slimKeyboard
+        &chorusUi.on, &chorusUi.k1, &chorusUi.k2, &chorusUi.k3,
+        &tremUi.on, &tremUi.k1, &tremUi.k2, &tremUi.k3,
+        &delayUi.on, &delayUi.k1, &delayUi.k2, &delayUi.k3,
+        &verbUi.on, &verbUi.k1, &verbUi.k2, &verbUi.k3,
+        &slimKeyboard, &hitHome, &hitFx
     };
-    for (auto* c : fxComps) c->setVisible (fx);
+    for (auto* c : fxComps) c->setVisible (fxPage);
 
+    syncFxSliders();
+    resized();
     repaint();
 }
 
@@ -419,8 +473,13 @@ void TlmEditor::timerCallback()
     {
         proc.programChanged.set (false);
         lastPresetName = proc.getProgramName (proc.getCurrentProgram());
-        presetBtn.setButtonText (lastPresetName);
+        presetLabel.setText (lastPresetName, juce::dontSendNotification);
     }
+
+    // bottom-strip LEDs mirror the FX on/off states
+    stripChorusLed.setState (proc.tlmFx.chorusOn.load());
+    stripTremLed.setState (proc.tlmFx.tremOn.load());
+    stripVerbLed.setState (proc.tlmFx.verbOn.load());
 
     // chord indicator from held notes (any channel)
     std::set<int> held;
@@ -456,7 +515,7 @@ void TlmEditor::showPresetMenu()
     menu.addSeparator();
     menu.addItem (1000, "Load DX7 cartridge (.syx)...");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetBtn),
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (hitPreset),
         [this] (int result)
         {
             if (result == 1000) loadSysexCartridge();
@@ -490,7 +549,7 @@ void TlmEditor::showAbout()
     juce::AlertWindow::showMessageBoxAsync (
         juce::MessageBoxIconType::InfoIcon,
         "TLM Signature Keys",
-        "TLM Signature Keys v0.1\n"
+        "TLM Signature Keys v0.2\n"
         "A free R&B keys plugin by TLM (Thawng Ling Music), made in Myanmar.\n\n"
         "FM engine: Dexed by Pascal Gauthier / Digital Suburban (GPL-3.0),\n"
         "incorporating the msfa FM engine (Apache-2.0, (c) 2012 Google Inc. / msfa authors).\n"
@@ -504,172 +563,89 @@ void TlmEditor::showAbout()
 //==============================================================================
 void TlmEditor::paint (juce::Graphics& g)
 {
-    const auto w = (float) getWidth(), h = (float) getHeight();
-
-    // warm off-white body
-    juce::ColourGradient body (juce::Colour (0xfff7f3ec), 0, 0,
-                               juce::Colour (0xffe6e1d6), 0, h, false);
-    g.setGradientFill (body);
-    g.fillRoundedRectangle (0, 0, w, h, 10.0f);
-
-    // top bar — brushed silver
-    auto topBar = juce::Rectangle<float> (8, 8, w - 16, 76);
-    juce::ColourGradient silver (juce::Colour (0xfff2efe9), 0, topBar.getY(),
-                                 juce::Colour (0xffcfccc4), 0, topBar.getBottom(), false);
-    g.setGradientFill (silver);
-    g.fillRoundedRectangle (topBar, 8.0f);
-    g.setColour (kPanelEdge);
-    g.drawRoundedRectangle (topBar, 8.0f, 1.0f);
-
-    // gold script logo
-    g.setColour (kGold);
-    g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultSerifFontName(), 27.0f,
-                                              juce::Font::italic | juce::Font::bold)));
-    g.drawText ("TLM Signature Keys",
-                juce::Rectangle<int> (26, 8, 300, 76),
-                juce::Justification::centredLeft, false);
-
-    // chord pill background
-    auto chordPill = juce::Rectangle<float> (w * 0.615f, 18, w * 0.155f, 56);
-    g.setColour (juce::Colour (0xfffaf6ec));
-    g.fillRoundedRectangle (chordPill, 8.0f);
-    g.setColour (kGoldSoft.withAlpha (0.7f));
-    g.drawRoundedRectangle (chordPill, 8.0f, 1.0f);
-
-    if (! onFxPage)
-    {
-        // side panels
-        auto panel = [&] (juce::Rectangle<float> r, const juce::String& title)
-        {
-            g.setColour (juce::Colour (0xfff1eee7));
-            g.fillRoundedRectangle (r, 8.0f);
-            g.setColour (kPanelEdge);
-            g.drawRoundedRectangle (r, 8.0f, 1.0f);
-            g.setColour (kGoldSoft);
-            const float tick = 14.0f;
-            g.drawLine (r.getX(), r.getY() + tick, r.getX(), r.getY(), 2.0f);
-            g.drawLine (r.getX(), r.getY(), r.getX() + tick, r.getY(), 2.0f);
-            g.drawLine (r.getRight(), r.getY() + tick, r.getRight(), r.getY(), 2.0f);
-            g.drawLine (r.getRight() - tick, r.getY(), r.getRight(), r.getY(), 2.0f);
-            g.setColour (kCharcoal);
-            g.setFont (labelFont (12.0f));
-            g.drawText (title, r.withHeight (30).toNearestInt(), juce::Justification::centred, false);
-        };
-
-        const float panelW = w * 0.155f;
-        panel ({ 16, 100, panelW, h - 190 }, "LAYER A - FM KEYS");
-        panel ({ w - 16 - panelW, 100, panelW, h - 190 }, "LAYER B - ANALOG PAD");
-
-        // fallboard titles
-        g.setColour (kCharcoal);
-        g.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
-        g.drawText ("ELECTRIC PIANO", juce::Rectangle<int> ((int) (w * 0.19f), 104, (int) (w * 0.62f), 22),
-                    juce::Justification::centred, false);
-        g.setFont (juce::Font (juce::FontOptions (11.0f)));
-        g.setColour (kCharcoal.withAlpha (0.65f));
-        g.drawText ("KEYBOARD VIEW  -  POLY - 16 VOICES",
-                    juce::Rectangle<int> ((int) (w * 0.19f), 126, (int) (w * 0.62f), 16),
-                    juce::Justification::centred, false);
-
-        g.setFont (labelFont (10.0f));
-        g.setColour (kCharcoal.withAlpha (0.7f));
-        g.drawText ("VELOCITY CURVE",
-                    juce::Rectangle<int> (24, (int) (h - 190), (int) panelW - 16, 14),
-                    juce::Justification::centred, false);
-    }
+    const auto& img = onFxPage ? fxImg : homeImg;
+    if (img.isValid())
+        g.drawImage (img, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
     else
+        g.fillAll (juce::Colour (0xffe9e5da));
+
+    // Live plates over the baked preset pill (both pages) and chord pill
+    // (home). Same cream + gold language as the artwork, so the plate reads
+    // as the pill itself while its text stays live.
+    auto plate = [&g, this] (juce::Rectangle<int> r)
     {
-        // FX module panels
-        FxModuleUi* mods[4] = { &chorusUi, &tremUi, &delayUi, &verbUi };
-        const float gap = 12.0f;
-        const float modW = (w - 32.0f - gap * 3.0f) / 4.0f;
-        for (int i = 0; i < 4; ++i)
-        {
-            auto r = juce::Rectangle<float> (16.0f + i * (modW + gap), 100.0f, modW, h - 190.0f);
-            g.setColour (mods[i]->panel);
-            g.fillRoundedRectangle (r, 10.0f);
-            g.setColour (mods[i]->panel.darker (0.25f));
-            g.drawRoundedRectangle (r, 10.0f, 1.2f);
-            // LED dot next to the title area
-            const bool on = mods[i]->on.getToggleState();
-            g.setColour (on ? juce::Colour (0xffffa726) : juce::Colour (0xff9a958a));
-            g.fillEllipse (r.getX() + 14.0f, r.getY() + 14.0f, 9.0f, 9.0f);
-        }
-    }
+        const auto rf = r.toFloat();
+        juce::ColourGradient grad (juce::Colour (0xfffdfaf1), rf.getX(), rf.getY(),
+                                   juce::Colour (0xffefe7d6), rf.getX(), rf.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (rf, rf.getHeight() * 0.20f);
+        g.setColour (kGoldSoft.withAlpha (0.75f));
+        g.drawRoundedRectangle (rf, rf.getHeight() * 0.20f, 1.0f);
+    };
+    plate (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    if (! onFxPage)
+        plate (fr (0.744f, 0.042f, 0.120f, 0.096f));
 }
 
 void TlmEditor::resized()
 {
-    const int w = getWidth(), h = getHeight();
+    const float hF = (float) getHeight();
 
-    // top bar: preset pill centre, chord pill right of it, tabs + settings far right
-    const int pillW = (int) (w * 0.24f);
-    prevBtn.setBounds ((w - pillW) / 2 - 40, 26, 36, 40);
-    presetBtn.setBounds ((w - pillW) / 2, 26, pillW, 40);
-    nextBtn.setBounds ((w + pillW) / 2 + 4, 26, 36, 40);
+    // ---- shared top bar ------------------------------------------------------
+    hitPrev.setBounds (fr (0.338f, 0.042f, 0.048f, 0.094f));
+    hitNext.setBounds (fr (0.574f, 0.042f, 0.048f, 0.094f));
+    hitPreset.setBounds (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    hitSettings.setBounds (fr (0.890f, 0.036f, 0.080f, 0.050f));
+    presetLabel.setBounds (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    presetLabel.setFont (juce::Font (juce::FontOptions (hF * 0.027f, juce::Font::bold)));
 
-    const int chordX = (int) (w * 0.615f), chordW = (int) (w * 0.155f);
-    chordCaption.setBounds (chordX, 20, chordW, 12);
-    chordName.setBounds (chordX, 30, chordW, 26);
-    chordNotes.setBounds (chordX, 56, chordW, 14);
+    chordCaption.setBounds (fr (0.748f, 0.050f, 0.112f, 0.016f));
+    chordCaption.setFont (juce::Font (juce::FontOptions (hF * 0.0125f, juce::Font::bold)));
+    chordName.setBounds (fr (0.748f, 0.066f, 0.112f, 0.038f));
+    chordName.setFont (juce::Font (juce::FontOptions (hF * 0.030f, juce::Font::bold)));
+    chordNotes.setBounds (fr (0.748f, 0.104f, 0.112f, 0.020f));
+    chordNotes.setFont (juce::Font (juce::FontOptions (hF * 0.0145f)));
 
-    settingsBtn.setBounds (w - 108, 14, 92, 26);
-    homeTab.setBounds (w - 196, 48, 62, 24);
-    fxTab.setBounds (w - 128, 48, 62, 24);
+    hitHome.setBounds (fr (0.034f, 0.144f, 0.075f, 0.040f));
+    hitFx.setBounds (fr (0.108f, 0.144f, 0.050f, 0.040f));
 
-    if (! onFxPage)
+    // ---- home ------------------------------------------------------------------
+    placeKnob (brightKnob, 0.082f, 0.332f, 0.046f);
+    placeKnob (toneKnob, 0.140f, 0.332f, 0.046f);
+    placeKnob (attackKnob, 0.082f, 0.472f, 0.046f);
+    placeKnob (releaseKnob, 0.140f, 0.472f, 0.046f);
+
+    placeKnob (blendKnob, 0.848f, 0.332f, 0.046f);
+    placeKnob (warmthKnob, 0.907f, 0.332f, 0.046f);
+    placeKnob (cutoffKnob, 0.848f, 0.472f, 0.046f);
+    layerToggle.setBounds (fr (0.880f, 0.436f, 0.055f, 0.058f));
+
+    lightGuide.setBounds (fr (0.2214f, 0.434f, 0.5651f, 0.028f));
+    keyboard.setBounds (fr (0.220f, 0.458f, 0.568f, 0.256f));
+    keyboard.setKeyWidth ((float) keyboard.getWidth() / 36.0f);
+
+    stripHitChorus.setBounds (fr (0.030f, 0.788f, 0.300f, 0.184f));
+    stripHitTrem.setBounds (fr (0.337f, 0.788f, 0.293f, 0.184f));
+    stripHitVerb.setBounds (fr (0.637f, 0.788f, 0.313f, 0.184f));
+    placeKnob (stripChorusKnob, 0.160f, 0.880f, 0.044f);
+    placeKnob (stripTremKnob, 0.463f, 0.880f, 0.044f);
+    placeKnob (stripVerbKnob, 0.763f, 0.880f, 0.044f);
+    placeLed (stripChorusLed, 0.199f, 0.872f);
+    placeLed (stripTremLed, 0.502f, 0.872f);
+    placeLed (stripVerbLed, 0.802f, 0.872f);
+
+    // ---- FX page -----------------------------------------------------------------
+    const float centres[4] = { 0.148f, 0.383f, 0.617f, 0.852f };
+    FxModuleUi* mods[4] = { &chorusUi, &tremUi, &delayUi, &verbUi };
+    for (int i = 0; i < 4; ++i)
     {
-        const int panelW = (int) (w * 0.155f);
-        const int panelTop = 132, panelH = h - 190 - 32;
-        const int cellW = (panelW - 24) / 2, cellH = (panelH - 120) / 2;
-
-        // Layer A 2x2
-        layoutKnob (brightKnob, brightLbl, { 16 + 8, panelTop, cellW, cellH });
-        layoutKnob (toneKnob, toneLbl, { 16 + 12 + cellW, panelTop, cellW, cellH });
-        layoutKnob (attackKnob, attackLbl, { 16 + 8, panelTop + cellH, cellW, cellH });
-        layoutKnob (releaseKnob, releaseLbl, { 16 + 12 + cellW, panelTop + cellH, cellW, cellH });
-        velocityCurve.setBounds (24, h - 190 + 22, panelW - 16, 62);
-
-        // Layer B 2x2
-        const int rx = w - 16 - panelW;
-        layoutKnob (blendKnob, blendLbl, { rx + 8, panelTop, cellW, cellH });
-        layoutKnob (warmthKnob, warmthLbl, { rx + 12 + cellW, panelTop, cellW, cellH });
-        layoutKnob (cutoffKnob, cutoffLbl, { rx + 8, panelTop + cellH, cellW, cellH });
-        layoutKnob (resoKnob, resoLbl, { rx + 12 + cellW, panelTop + cellH, cellW, cellH });
-        layerToggle.setBounds (rx + 12, h - 190 + 30, panelW - 24, 22);
-
-        // centre: light guide + keyboard
-        const int centreX = 16 + panelW + 14;
-        const int centreW = w - centreX - panelW - 30;
-        lightGuide.setBounds (centreX, 152, centreW, 16);
-        keyboard.setBounds (centreX, 172, centreW, h - 172 - 66);
-        const float whiteW = (float) centreW / 36.0f;
-        keyboard.setKeyWidth (whiteW);
-
-        fxEntryBtn.setBounds (centreX, h - 58, centreW, 34);
+        auto& m = *mods[i];
+        const float cx = centres[i];
+        m.on.setBounds (fr (cx + 0.068f - 0.027f, 0.312f - 0.023f, 0.054f, 0.046f));
+        placeKnob (m.k1, cx, 0.360f, 0.062f);
+        placeKnob (m.k2, cx, 0.548f, 0.062f);
+        placeKnob (m.k3, cx, 0.736f, 0.062f);
     }
-    else
-    {
-        const int gap = 12;
-        const int modW = (w - 32 - gap * 3) / 4;
-        const int modH = h - 190;
-        FxModuleUi* mods[4] = { &chorusUi, &tremUi, &delayUi, &verbUi };
-        for (int i = 0; i < 4; ++i)
-        {
-            auto& m = *mods[i];
-            const int x = 16 + i * (modW + gap);
-            m.title.setBounds (x, 108, modW, 24);
-            m.on.setBounds (x + modW / 2 - 52, 140, 104, 22);
-            const int kw = juce::jmin (92, modW - 30);
-            m.k1.setBounds (x + (modW - kw) / 2, 176, kw, kw);
-            m.l1.setBounds (x, 176 + kw + 2, modW, 16);
-            m.k2.setBounds (x + (modW - kw) / 2, 176 + kw + 24, kw, kw);
-            m.l2.setBounds (x, 176 + (kw + 24) * 2 - 22, modW, 16);
-            m.k3.setBounds (x + (modW - kw) / 2, 176 + (kw + 24) * 2, kw, kw);
-            m.l3.setBounds (x, 176 + (kw + 24) * 3 - 22, modW, 16);
-            juce::ignoreUnused (modH);
-        }
-        slimKeyboard.setBounds (16, h - 74, w - 32, 56);
-        slimKeyboard.setKeyWidth ((float) (w - 32) / 36.0f);
-    }
+    slimKeyboard.setBounds (fr (0.037f, 0.888f, 0.925f, 0.064f));
+    slimKeyboard.setKeyWidth ((float) slimKeyboard.getWidth() / 36.0f);
 }

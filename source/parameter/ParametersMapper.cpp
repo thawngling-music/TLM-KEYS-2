@@ -215,6 +215,19 @@ void DexedAudioProcessor::setCurrentProgram(int index) {
     Program program = currentCart.unpackProgram(index);
     applyProgram(program);
     currentProgram = index;
+
+    // TLM: the Leads category (programs 24-31) plays mono/legato with a
+    // smooth portamento glide — that connected, singing feel is what makes a
+    // sine lead sound like a lead. Every other category stays polyphonic.
+    const bool isLead = (index >= 24 && index <= 31);
+    if (auto *p = parameters.getParameter(IDs::monoMode.name)) {
+        const float target = isLead ? 1.0f : 0.0f;
+        if (std::abs(p->getValue() - target) > 0.01f)
+            p->setValueNotifyingHost(target);
+    }
+    controllers.portamento_enable_cc = isLead;
+    controllers.portamento_cc = isLead ? 96 : 0; // ~33 semitones/s glide
+    controllers.portamento_gliss_cc = false;
 }
 
 const String DexedAudioProcessor::getProgramName(int index) {

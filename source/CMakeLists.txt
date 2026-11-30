@@ -23,7 +23,7 @@ juce_add_plugin(TlmSignatureKeys
     BUNDLE_ID "com.tlm.signaturekeys"
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-juce_add_binary_data(TlmResources SOURCES ../assets/builtin_pgm.zip)
+juce_add_binary_data(TlmResources SOURCES ../assets/builtin_pgm.zip tlm/resources/home.jpg tlm/resources/fx.jpg)
 
 juce_generate_juce_header(TlmSignatureKeys)
 

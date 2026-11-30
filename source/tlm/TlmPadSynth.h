@@ -79,6 +79,15 @@ public:
         for (auto& h : heldNotes) h = false;
     }
 
+    // Immediate silence — used on program change so pad tails from the
+    // previous preset never bleed into the next one.
+    void panic()
+    {
+        for (auto& v : voices) v.reset();
+        for (auto& h : heldNotes) h = false;
+        sustainPedal = false;
+    }
+
     void process (juce::AudioBuffer<float>& buffer)
     {
         if (! enabled.load())

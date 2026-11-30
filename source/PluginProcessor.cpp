@@ -578,6 +578,11 @@ void DexedAudioProcessor::setZoomFactor(float factor) {
 
 void DexedAudioProcessor::applyProgram(const Program &program) {
     panic();
+    // TLM: a program change must be a clean break — silence the Layer B pad
+    // immediately and flush every FX tail (delay/reverb), otherwise the old
+    // preset rings on underneath the new one (Sam's V0.1 feedback).
+    tlmPad.panic();
+    tlmFx.reset();
     activeProgram = program;
     tlmBaseProgram = program;
     applyTlmEnvelopeScaling();
