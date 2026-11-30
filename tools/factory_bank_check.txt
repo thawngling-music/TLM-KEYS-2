@@ -1,0 +1,33 @@
+voice  0 OK  VELVET EP
+voice  1 OK  VELVET SFT
+voice  2 OK  MIDNITE EP
+voice  3 OK  SMOOTH GOS
+voice  4 OK  YANGONRAIN
+voice  5 OK  BEDROOM KY
+voice  6 OK  FUNK KEYS
+voice  7 OK  JANGLYBELL
+voice  8 OK  SUITCASE
+voice  9 OK  MELLOW KEY
+voice 10 OK  BRIGHT EP
+voice 11 OK  DREAM EP
+voice 12 OK  SOUL PAD
+voice 13 OK  NIGHT DRV
+voice 14 OK  SILK PAD
+voice 15 OK  DREAM PAD
+voice 16 OK  GLASS PAD
+voice 17 OK  CHOIR PAD
+voice 18 OK  DEEP PAD
+voice 19 OK  WARM PAD
+voice 20 OK  VELVET STR
+voice 21 OK  WARM STR
+voice 22 OK  SYNTH STR
+voice 23 OK  SLOW STR
+voice 24 OK  SINE LEAD
+voice 25 OK  SOUL LEAD
+voice 26 OK  MIDNITE LD
+voice 27 OK  SOFT LEAD
+voice 28 OK  BREATH LD
+voice 29 OK  GOSPEL LD
+voice 30 OK  MELLOW LD
+voice 31 OK  BRIGHT LD
+ROUND-TRIP: ALL 32 VOICES EXACT
