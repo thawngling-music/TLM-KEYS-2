@@ -39,6 +39,7 @@
 #include "core/Program.h"
 #include "tlm/TlmFxChain.h"
 #include "tlm/TlmPadSynth.h"
+#include "tlm/TlmAnalog.h"
 #include "util/CommandFifo.h"
 
 struct ProcessorVoice {
@@ -239,6 +240,7 @@ public :
     // === TLM Signature Keys additions ======================================
     TlmFxChain tlmFx;
     TlmPadSynth tlmPad;
+    TlmAnalog tlmAnalog; // V0.3: analog warmth stage (FM+pad -> analog -> FX)
     Program tlmBaseProgram;
     std::atomic<float> tlmAttackNorm { 0.5f };
     std::atomic<float> tlmReleaseNorm { 0.5f };

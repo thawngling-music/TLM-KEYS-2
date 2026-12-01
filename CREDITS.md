@@ -1,8 +1,11 @@
 # Credits
 
 **TLM Signature Keys** — designed and built by TLM (Thawng Ling Music), Myanmar.
-Factory presets, UI design, chord indicator, light guide, Layer B pad synth
-and FX chain are original TLM work, released under GPL-3.0.
+Factory presets, UI design, chord indicator, light guide, Layer B pad synth,
+FX chain and the V0.3 analog character stage (`source/tlm/TlmAnalog.h` —
+oversampled tape-style saturation, RBJ-cookbook EQ voicing, soft-knee peak
+catcher, all from standard published DSP techniques) are original TLM work,
+released under GPL-3.0.
 
 ## Third-party components
 

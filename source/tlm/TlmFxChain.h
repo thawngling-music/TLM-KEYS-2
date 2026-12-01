@@ -18,9 +18,9 @@ public:
     std::atomic<float> brightDb   { 0.0f };   // -12 .. +12 dB high shelf
 
     std::atomic<bool>  chorusOn   { true };
-    std::atomic<float> chorusRate { 0.8f };   // Hz
-    std::atomic<float> chorusDepth{ 0.35f };  // 0..1
-    std::atomic<float> chorusMix  { 0.35f };  // 0..1
+    std::atomic<float> chorusRate { 0.35f };  // Hz — V0.3: subtle "dimension"
+    std::atomic<float> chorusDepth{ 0.22f };  // 0..1   movement, not wobble
+    std::atomic<float> chorusMix  { 0.25f };  // 0..1
 
     std::atomic<bool>  tremOn     { false };
     std::atomic<float> tremRate   { 4.5f };   // Hz
@@ -224,16 +224,10 @@ public:
             }
         }
 
-        // --- Master makeup gain + soft safety clip ---------------------------
-        // The DX7 engine is gain-staged for 16-voice polyphony, so a single
-        // voice is quiet on its own (Sam's V0.1 feedback: "sounds too low").
-        // A gentle tanh stage lifts the level ~+4 dB near-linear for normal
-        // playing and soft-limits only true peaks.
-        for (int i = 0; i < numSamples; ++i)
-        {
-            L[i] = std::tanh (1.8f * L[i]) * 0.92f;
-            if (numCh > 1) R[i] = std::tanh (1.8f * R[i]) * 0.92f;
-        }
+        // V0.3: the old tanh(1.8x)*0.92 master makeup stage is REMOVED. Gain
+        // staging now lives in TlmAnalog (before this chain): a purely linear
+        // makeup gain plus a soft-knee peak catcher that only engages near
+        // full scale — the plain tanh hardened every transient, all the time.
     }
 
 private:

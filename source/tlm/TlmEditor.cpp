@@ -8,6 +8,10 @@
   overlay stays registered at any window size. Nothing overlaps the preset
   tray's < > chevrons (the V0.1 "next preset" bug was a label drawn over
   the button).
+  V0.3: overlay fractions re-measured from the plate PIXELS (Sam's V0.2
+  screenshot showed live knobs beside the baked ones — the V0.2 fractions
+  were eyeballed); artefact second LED strip painted out of home.jpg;
+  preset/chord plates matched to the baked pills. See resized().
 */
 
 #include "TlmEditor.h"
@@ -549,7 +553,7 @@ void TlmEditor::showAbout()
     juce::AlertWindow::showMessageBoxAsync (
         juce::MessageBoxIconType::InfoIcon,
         "TLM Signature Keys",
-        "TLM Signature Keys v0.2\n"
+        "TLM Signature Keys v0.3\n"
         "A free R&B keys plugin by TLM (Thawng Ling Music), made in Myanmar.\n\n"
         "FM engine: Dexed by Pascal Gauthier / Digital Suburban (GPL-3.0),\n"
         "incorporating the msfa FM engine (Apache-2.0, (c) 2012 Google Inc. / msfa authors).\n"
@@ -582,9 +586,13 @@ void TlmEditor::paint (juce::Graphics& g)
         g.setColour (kGoldSoft.withAlpha (0.75f));
         g.drawRoundedRectangle (rf, rf.getHeight() * 0.20f, 1.0f);
     };
-    plate (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    // V0.3: plates match the BAKED pills, measured from the plate pixels —
+    // the preset plate is exactly the inner pill between the < > chevrons,
+    // the chord plate is exactly the baked chord pill (V0.2's plates were
+    // oversized and overlapped the chevrons / SETTINGS area).
+    plate (fr (0.3844f, 0.0525f, 0.2302f, 0.0767f));
     if (! onFxPage)
-        plate (fr (0.744f, 0.042f, 0.120f, 0.096f));
+        plate (fr (0.7594f, 0.0458f, 0.1115f, 0.0900f));
 }
 
 void TlmEditor::resized()
@@ -592,59 +600,72 @@ void TlmEditor::resized()
     const float hF = (float) getHeight();
 
     // ---- shared top bar ------------------------------------------------------
-    hitPrev.setBounds (fr (0.338f, 0.042f, 0.048f, 0.094f));
-    hitNext.setBounds (fr (0.574f, 0.042f, 0.048f, 0.094f));
-    hitPreset.setBounds (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    // V0.3: every position below was MEASURED from the plate pixels (gold
+    // pointer columns, concentric circle fits, edge scans) — see
+    // tools/v03_overlay_check.png. V0.2's fractions were eyeballed and the
+    // live knobs landed beside the baked ones ("doubled" knobs).
+    hitPrev.setBounds (fr (0.3520f, 0.0480f, 0.0340f, 0.0860f));
+    hitNext.setBounds (fr (0.6170f, 0.0480f, 0.0340f, 0.0860f));
+    hitPreset.setBounds (fr (0.3844f, 0.0525f, 0.2302f, 0.0767f));
     hitSettings.setBounds (fr (0.890f, 0.036f, 0.080f, 0.050f));
-    presetLabel.setBounds (fr (0.382f, 0.047f, 0.196f, 0.086f));
+    presetLabel.setBounds (fr (0.3844f, 0.0525f, 0.2302f, 0.0767f));
     presetLabel.setFont (juce::Font (juce::FontOptions (hF * 0.027f, juce::Font::bold)));
 
-    chordCaption.setBounds (fr (0.748f, 0.050f, 0.112f, 0.016f));
+    chordCaption.setBounds (fr (0.7634f, 0.0575f, 0.1035f, 0.0150f));
     chordCaption.setFont (juce::Font (juce::FontOptions (hF * 0.0125f, juce::Font::bold)));
-    chordName.setBounds (fr (0.748f, 0.066f, 0.112f, 0.038f));
+    chordName.setBounds (fr (0.7634f, 0.0730f, 0.1035f, 0.0360f));
     chordName.setFont (juce::Font (juce::FontOptions (hF * 0.030f, juce::Font::bold)));
-    chordNotes.setBounds (fr (0.748f, 0.104f, 0.112f, 0.020f));
+    chordNotes.setBounds (fr (0.7634f, 0.1090f, 0.1035f, 0.0170f));
     chordNotes.setFont (juce::Font (juce::FontOptions (hF * 0.0145f)));
 
-    hitHome.setBounds (fr (0.034f, 0.144f, 0.075f, 0.040f));
-    hitFx.setBounds (fr (0.108f, 0.144f, 0.050f, 0.040f));
+    hitHome.setBounds (fr (0.0410f, 0.1580f, 0.0660f, 0.0400f));
+    hitFx.setBounds (fr (0.1120f, 0.1580f, 0.0450f, 0.0400f));
 
     // ---- home ------------------------------------------------------------------
-    placeKnob (brightKnob, 0.082f, 0.332f, 0.046f);
-    placeKnob (toneKnob, 0.140f, 0.332f, 0.046f);
-    placeKnob (attackKnob, 0.082f, 0.472f, 0.046f);
-    placeKnob (releaseKnob, 0.140f, 0.472f, 0.046f);
+    // Baked knob grid (px @1920x1200): A cols x=165/302, B cols x=1620/1754,
+    // rows y=422/567, bezel diameter ~104 -> live 107 (x1.03) = 0.0557 of width.
+    placeKnob (brightKnob, 0.0862f, 0.3517f, 0.0557f);
+    placeKnob (toneKnob, 0.1576f, 0.3517f, 0.0557f);
+    placeKnob (attackKnob, 0.0862f, 0.4725f, 0.0557f);
+    placeKnob (releaseKnob, 0.1576f, 0.4725f, 0.0557f);
 
-    placeKnob (blendKnob, 0.848f, 0.332f, 0.046f);
-    placeKnob (warmthKnob, 0.907f, 0.332f, 0.046f);
-    placeKnob (cutoffKnob, 0.848f, 0.472f, 0.046f);
-    layerToggle.setBounds (fr (0.880f, 0.436f, 0.055f, 0.058f));
+    placeKnob (blendKnob, 0.8438f, 0.3517f, 0.0557f);
+    placeKnob (warmthKnob, 0.9135f, 0.3517f, 0.0557f);
+    placeKnob (cutoffKnob, 0.8443f, 0.4725f, 0.0557f);
+    layerToggle.setBounds (fr (0.8740f, 0.4330f, 0.0560f, 0.0500f));
 
-    lightGuide.setBounds (fr (0.2214f, 0.434f, 0.5651f, 0.028f));
+    // The artefact LED strip baked into the render was painted out of
+    // home.jpg for V0.3; this live guide over the REAL channel directly
+    // above the keys (channel x 425..1510, y 527..554 px) is the only strip.
+    lightGuide.setBounds (fr (0.2214f, 0.4390f, 0.5651f, 0.0230f));
     keyboard.setBounds (fr (0.220f, 0.458f, 0.568f, 0.256f));
     keyboard.setKeyWidth ((float) keyboard.getWidth() / 36.0f);
 
     stripHitChorus.setBounds (fr (0.030f, 0.788f, 0.300f, 0.184f));
     stripHitTrem.setBounds (fr (0.337f, 0.788f, 0.293f, 0.184f));
     stripHitVerb.setBounds (fr (0.637f, 0.788f, 0.313f, 0.184f));
-    placeKnob (stripChorusKnob, 0.160f, 0.880f, 0.044f);
-    placeKnob (stripTremKnob, 0.463f, 0.880f, 0.044f);
-    placeKnob (stripVerbKnob, 0.763f, 0.880f, 0.044f);
-    placeLed (stripChorusLed, 0.199f, 0.872f);
-    placeLed (stripTremLed, 0.502f, 0.872f);
-    placeLed (stripVerbLed, 0.802f, 0.872f);
+    // Baked strip knobs: (355,1055) (952,1057) (1550,1056) px, bezel ~108.
+    placeKnob (stripChorusKnob, 0.1849f, 0.8792f, 0.0578f);
+    placeKnob (stripTremKnob, 0.4958f, 0.8808f, 0.0578f);
+    placeKnob (stripVerbKnob, 0.8073f, 0.8800f, 0.0578f);
+    placeLed (stripChorusLed, 0.2271f, 0.8554f);
+    placeLed (stripTremLed, 0.5355f, 0.8556f);
+    placeLed (stripVerbLed, 0.8460f, 0.8534f);
 
     // ---- FX page -----------------------------------------------------------------
-    const float centres[4] = { 0.148f, 0.383f, 0.617f, 0.852f };
+    // Baked knob grid (px @1920x1200): cols x=279/732/1183/1633,
+    // rows y=487/687/890, bezel ~112 -> live 115 (x1.03) = 0.0599 of width.
+    const float centres[4] = { 0.1453f, 0.3812f, 0.6161f, 0.8505f };
+    const float toggleX[4] = { 0.1823f, 0.4182f, 0.6531f, 0.8875f };
     FxModuleUi* mods[4] = { &chorusUi, &tremUi, &delayUi, &verbUi };
     for (int i = 0; i < 4; ++i)
     {
         auto& m = *mods[i];
         const float cx = centres[i];
-        m.on.setBounds (fr (cx + 0.068f - 0.027f, 0.312f - 0.023f, 0.054f, 0.046f));
-        placeKnob (m.k1, cx, 0.360f, 0.062f);
-        placeKnob (m.k2, cx, 0.548f, 0.062f);
-        placeKnob (m.k3, cx, 0.736f, 0.062f);
+        m.on.setBounds (fr (toggleX[i], 0.3250f, 0.0547f, 0.0458f));
+        placeKnob (m.k1, cx, 0.4063f, 0.0599f);
+        placeKnob (m.k2, cx, 0.5725f, 0.0599f);
+        placeKnob (m.k3, cx, 0.7421f, 0.0599f);
     }
     slimKeyboard.setBounds (fr (0.037f, 0.888f, 0.925f, 0.064f));
     slimKeyboard.setKeyWidth ((float) slimKeyboard.getWidth() / 36.0f);

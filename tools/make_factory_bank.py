@@ -55,14 +55,19 @@ def voice(name, ops, algo, feedback=0, peg_r=None, peg_l=None,
 FULL = ([99, 99, 99, 99], [99, 99, 99, 0])          # instant, sustained
 EP_CAR = ([96, 42, 22, 34], [99, 76, 58, 0])        # EP carrier decay
 EP_MOD = ([99, 56, 34, 44], [99, 44, 0, 0])         # EP modulator ping
-TINE = ([99, 74, 62, 52], [99, 0, 0, 0])            # metallic tine attack
-PAD_ENV = ([38, 30, 20, 26], [99, 88, 84, 0])       # slow pad swell
+TINE = ([99, 84, 72, 58], [99, 0, 0, 0])            # metallic tine attack (V0.3: faster decay)
+PAD_ENV = ([30, 24, 16, 22], [99, 88, 84, 0])       # slow pad swell (V0.3: slower attack)
 STR_ENV = ([52, 40, 30, 34], [99, 90, 86, 0])       # strings swell
 LEAD_ENV = ([92, 60, 50, 46], [99, 94, 92, 0])      # smooth lead
 BELL_ENV = ([99, 38, 18, 24], [99, 52, 30, 0])      # bell decay
 
 def ep_stack(detune_car=4, mod_ol=76, tine_ol=64, bright=0):
-    """Classic algo-5 EP: (2->1) body, (4->3) tine, (6->5) shimmer."""
+    """Classic algo-5 EP: (2->1) body, (4->3) tine, (6->5) shimmer.
+    V0.3 re-voice: the tine modulator is 14:1 with a fast-decaying envelope
+    and strong velocity sensitivity (kvs=6); the 1:1 body modulator is
+    velocity-sensitive too (kvs=5), so brightness follows touch. All Keys
+    share this carrier structure (99/88/58+bright) so no preset is wildly
+    louder or quieter than another — variation is timbre, not level."""
     detune_car = max(0, min(7, detune_car))  # detune range is 0..14, centre 7
     return [
         op(*EP_CAR, ol=99, coarse=1, detune=7 + detune_car, kvs=2),                    # OP1 carrier
@@ -84,7 +89,7 @@ VOICES.append(voice("SMOOTH GOS", _v, 5, feedback=5,
                     lfo=(42, 10, 18, 0, 0, 1, 3)))  # gentle vibrato for gospel
 VOICES.append(voice("YANGONRAIN", ep_stack(detune_car=5, mod_ol=64, tine_ol=40), 5, feedback=3))
 _v = ep_stack(detune_car=2, mod_ol=54, tine_ol=36)
-_v[4] = op(*EP_CAR, ol=40, coarse=2, detune=8, kvs=1)
+_v[4] = op(*EP_CAR, ol=46, coarse=2, detune=8, kvs=1)  # V0.3: was 40 — keep loudness in line with the other Keys
 VOICES.append(voice("BEDROOM KY", _v, 5, feedback=3))
 _v = ep_stack(mod_ol=88, tine_ol=80)
 _v[1] = op(*([99, 70, 50, 55], [99, 30, 0, 0]), ol=88, coarse=1, kvs=7)  # funky, velocity-bright
@@ -106,7 +111,7 @@ VOICES.append(voice("DREAM EP", ep_stack(detune_car=8, mod_ol=58, tine_ol=38), 5
                     lfo=(30, 0, 10, 6, 0, 1, 2)))
 
 # ---------------------------------------------------------------- PADS (12-19)
-def pad_voice(name, detune=6, mod_ol=52, fb=4, wave_lfo=(24, 20, 14, 8, 0, 1, 2)):
+def pad_voice(name, detune=6, mod_ol=42, fb=4, wave_lfo=(24, 20, 14, 8, 0, 1, 2)):  # V0.3: darker (mod 52->42)
     return voice(name, [
         op(*PAD_ENV, ol=92, coarse=1, detune=7 + detune // 2, kvs=1),
         op(*PAD_ENV, ol=mod_ol, coarse=2, kvs=2),
@@ -117,27 +122,27 @@ def pad_voice(name, detune=6, mod_ol=52, fb=4, wave_lfo=(24, 20, 14, 8, 0, 1, 2)
     ], 5, feedback=fb, lfo=wave_lfo)
 
 VOICES.append(pad_voice("SOUL PAD"))
-VOICES.append(pad_voice("NIGHT DRV", detune=9, mod_ol=44, fb=5))
-VOICES.append(pad_voice("SILK PAD", detune=4, mod_ol=62, fb=3))
-VOICES.append(pad_voice("DREAM PAD", detune=11, mod_ol=48, fb=6))
+VOICES.append(pad_voice("NIGHT DRV", detune=9, mod_ol=38, fb=5))
+VOICES.append(pad_voice("SILK PAD", detune=4, mod_ol=50, fb=3))
+VOICES.append(pad_voice("DREAM PAD", detune=11, mod_ol=40, fb=6))
 VOICES.append(voice("GLASS PAD", [
     op(*PAD_ENV, ol=86, coarse=1, kvs=1),
-    op(*PAD_ENV, ol=40, coarse=4, fine=40, kvs=2),
+    op(*PAD_ENV, ol=34, coarse=4, fine=40, kvs=2),
     op(*PAD_ENV, ol=80, coarse=1, detune=11, kvs=1),
-    op(*PAD_ENV, ol=36, coarse=6, fine=20, kvs=2),
+    op(*PAD_ENV, ol=30, coarse=6, fine=20, kvs=2),
     op(*PAD_ENV, ol=58, coarse=3, kvs=1),
-    op(*PAD_ENV, ol=30, coarse=8, fine=60, kvs=2),
+    op(*PAD_ENV, ol=26, coarse=8, fine=60, kvs=2),
 ], 5, feedback=3, lfo=(20, 24, 10, 6, 0, 1, 2)))
 VOICES.append(voice("CHOIR PAD", [
     op(*PAD_ENV, ol=90, coarse=1, kvs=1),
-    op(*PAD_ENV, ol=58, coarse=2, fine=8, kvs=2),
+    op(*PAD_ENV, ol=48, coarse=2, fine=8, kvs=2),
     op(*PAD_ENV, ol=82, coarse=1, detune=10, kvs=1),
-    op(*PAD_ENV, ol=50, coarse=2, fine=92, kvs=2),
+    op(*PAD_ENV, ol=42, coarse=2, fine=92, kvs=2),
     op(*PAD_ENV, ol=60, coarse=1, detune=4, kvs=1),
-    op(*([30, 24, 18, 22], [80, 70, 66, 0]), ol=34, coarse=3, kvs=1),
+    op(*([30, 24, 18, 22], [80, 70, 66, 0]), ol=30, coarse=3, kvs=1),
 ], 5, feedback=4, lfo=(28, 14, 22, 0, 0, 1, 4)))  # pitch LFO = vocal-ish drift
-VOICES.append(pad_voice("DEEP PAD", detune=5, mod_ol=40, fb=5))
-VOICES.append(pad_voice("WARM PAD", detune=7, mod_ol=58, fb=4))
+VOICES.append(pad_voice("DEEP PAD", detune=5, mod_ol=34, fb=5))
+VOICES.append(pad_voice("WARM PAD", detune=7, mod_ol=46, fb=4))
 
 # ---------------------------------------------------------------- STRINGS (20-23)
 def string_voice(name, detune=8, mod_ol=56, bright=0):
@@ -206,7 +211,7 @@ VOICES.append(voice("SOFT LEAD", [
 # first instant of the note (breath chiff), over a slow-swell 2:1 carrier.
 VOICES.append(voice("BREATH LD", [
     op(*([92, 66, 58, 50], [99, 95, 93, 0]), ol=96, coarse=1, kvs=2),
-    op(*([99, 80, 60, 50], [99, 20, 0, 0]), ol=64, coarse=11, kvs=5),
+    op(*([99, 80, 60, 50], [99, 20, 0, 0]), ol=56, coarse=11, kvs=5),  # V0.3: softer breath chiff (64->56)
     op(*([70, 56, 52, 46], [99, 94, 92, 0]), ol=40, coarse=2, kvs=1),
     OFF, OFF, OFF,
 ], 5, feedback=1, lfo=(34, 10, 16, 0, 0, 1, 4)))
@@ -237,9 +242,9 @@ VOICES.append(voice("MELLOW LD", [
 # pitch-EG chirp. The one that cuts through a mix.
 VOICES.append(voice("BRIGHT LD", [
     op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=97, coarse=1, kvs=2),
-    op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=78, coarse=2, kvs=5),
+    op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=70, coarse=2, kvs=5),  # V0.3: soften harsh edge (78->70)
     op(*([95, 68, 60, 50], [99, 95, 93, 0]), ol=62, coarse=2, kvs=2),
-    op(*TINE, ol=30, coarse=7, kvs=4),
+    op(*TINE, ol=24, coarse=7, kvs=4),  # V0.3: softer tine ping (30->24)
     OFF, OFF,
 ], 5, feedback=5, peg_r=[78, 66, 99, 99], peg_l=[56, 48, 50, 50],
    lfo=(44, 10, 26, 0, 0, 1, 5)))

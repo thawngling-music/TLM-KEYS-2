@@ -142,6 +142,7 @@ void DexedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) 
     fx.init(sampleRate);
     tlmFx.prepare(sampleRate);
     tlmPad.prepare(sampleRate);
+    tlmAnalog.prepare(sampleRate, samplesPerBlock);
 
     vuDecayFactor = std::exp(-40.0 / 10.0 * std::log(10.0) / (0.3 * sampleRate)); // TLM: exact VuMeterOutput::getDecayFactor math (UI class removed)
     
@@ -305,6 +306,7 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
             tlmPad.setSustain(m.getControllerValue() >= 64);
     }
     tlmPad.process(buffer);
+    tlmAnalog.process(buffer); // TLM V0.3: warmth/saturation/voicing before FX
     tlmFx.process(buffer);
 
     midiMessages.clear();
@@ -583,6 +585,7 @@ void DexedAudioProcessor::applyProgram(const Program &program) {
     // preset rings on underneath the new one (Sam's V0.1 feedback).
     tlmPad.panic();
     tlmFx.reset();
+    tlmAnalog.reset();
     activeProgram = program;
     tlmBaseProgram = program;
     applyTlmEnvelopeScaling();
